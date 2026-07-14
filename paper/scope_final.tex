@@ -1,0 +1,414 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SCOPE — Progetto A — su template ufficiale RASTI
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[fleqn,usenatbib]{rasti}
+\usepackage{newtxtext,newtxmath}
+\usepackage[T1]{fontenc}
+\DeclareRobustCommand{\VAN}[3]{#2}
+\let\VANthebibliography\thebibliography
+\def\thebibliography{\DeclareRobustCommand{\VAN}[3]{##3}\VANthebibliography}
+
+%%%%% packages %%%%%
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{bm}
+
+%%%%% notation (kept minimal) %%%%%
+\newcommand{\rvec}{\mathbf{r}}\newcommand{\vvec}{\mathbf{v}}\newcommand{\xvec}{\mathbf{x}}
+\newcommand{\rhovec}{\bm{\rho}}\newcommand{\rhohat}{\hat{\bm{\rho}}}\newcommand{\shat}{\hat{\mathbf{s}}}
+\newcommand{\C}{\mathbf{C}}\newcommand{\Phimat}{\bm{\Phi}}\newcommand{\STT}{\bm{\Psi}}
+\newcommand{\I}{\mathbf{I}}\newcommand{\ealpha}{\hat{\mathbf{e}}_\alpha}\newcommand{\edelta}{\hat{\mathbf{e}}_\delta}
+\newcommand{\eu}{\hat{\mathbf{e}}}\newcommand{\Tr}{^{\mathsf{T}}}\newcommand{\dtt}{\Delta t}
+\newcommand{\Nidx}{\mathcal{N}}\newcommand{\rhh}{\hat{\rho}}
+\newcommand{\TBD}{\textbf{[TBD]}}
+
+%%%%% TITLE PAGE %%%%%
+\title[Covariance realism in occultation prediction]{Chord-validated covariance
+realism for stellar-occultation prediction: an analytical event-map formulation}
+
+\author[M. Bigi]{
+Michele Bigi,$^{1,2}$\thanks{E-mail: michele.bigi@italoccult.it}
+\\
+$^{1}$Gruppo Astrofili Massesi, Massa, Italy\\
+$^{2}$ITALOccult Team, Italy
+}
+
+\date{Accepted XXX. Received YYY; in original form ZZZ}
+\pubyear{\the\year{}}
+
+\begin{document}
+\label{firstpage}
+\pagerange{\pageref{firstpage}--\pageref{lastpage}}
+\maketitle
+
+\begin{abstract}
+Occultation predictions distributed to observer networks quote a $1\sigma$ ground-path band derived
+from a single ephemeris covariance, with no validated propagation chain and no statement of when the
+underlying linear-Gaussian approximation is trustworthy. We present \textsc{scope}, which transports
+the full $6\times6$ orbital covariance to the event epoch with the analytical State Transition Matrix
+(STM) of \textsc{AstDyn}, composes it with the nonlinear plane-of-sky projection and the Gaia
+astrometric covariance of the occulted star, and returns cross-track (ground) and along-track
+(timing) uncertainties. The contribution is threefold: (i) an analytical second-order event map for
+the occultation observable, obtained by composing the dynamical state-transition tensor---driven by
+the closed-form third derivative of the potential---with the projection map, giving the centreline
+bias and ground-band skewness; (ii) an a priori nonlinearity index $\Nidx$, computable without Monte
+Carlo, that flags per event when the linear band is unreliable; and (iii) the first chord-validated
+calibration of a covariance-realism criterion against the physical outcome of real events. On an
+ensemble of \TBD\ archival events we find \TBD.
+\end{abstract}
+
+\begin{keywords}
+occultations -- methods: statistical -- celestial mechanics -- astrometry -- minor planets, asteroids: general
+\end{keywords}
+
+%%%%%%%%%%%%%%%%% BODY OF PAPER %%%%%%%%%%%%%%%%%%
+\section{Introduction}
+% =====================================================================
+Long lead-time prediction of stellar occultations by minor bodies underpins the observing
+programmes of amateur and semi-professional networks. Whether a campaign yields a chord-sampled
+size and shape, a sub-mas astrometric position, or the detection of a satellite or ring depends on
+whether the predicted shadow path is reliable enough to justify deploying observers along it.
+Community tools (Occult4; the NIMA / Lucky~Star service; OccultWatcher) attach an uncertainty band
+to each prediction, but that band is typically inherited from a single provider's formal covariance;
+it is neither propagated through an independently validated dynamical model nor accompanied by any
+indication of when the implicit linear-Gaussian assumption holds. For near-Earth objects, whose
+paths are narrowest and scientifically most valuable, this is precisely the regime in which the
+assumption is most fragile.
+
+Linear covariance mapping, $\C(t)=\Phimat\,\C(t_0)\,\Phimat\Tr$, is textbook, and higher-order
+alternatives are mature in spacecraft astrodynamics: nonlinear uncertainty propagation via state
+transition tensors \citep{ParkScheeres2006}, Gaussian-mixture and unscented schemes, and the recent
+formalisation of moment mapping to events and Poincar\'e sections through event transition tensors
+\citep{Acciarini2024}; fast a priori indicators of when linear propagation remains trustworthy are
+themselves an active topic. Our contribution is therefore not the machinery but its specialisation
+to the occultation observable, its analytical evaluation through the potential derivatives already
+available in \textsc{AstDyn}, and---uniquely---its validation against physical event outcomes,
+which the spacecraft literature cannot access because it lacks a ground truth of the required kind.
+
+\paragraph*{Falsifiable question.} Over an ensemble of $N$ real events, is the fraction of observed
+chords falling within the predicted $1\sigma$ region statistically consistent with $68\%$, and does
+the empirical coverage degrade exactly where the a priori nonlinearity index predicts it should?
+
+\paragraph*{Contributions and structure.} Section~\ref{sec:theory} develops the theory: the
+observable and its first-order map (\S\ref{sec:first}), the projection nonlinearity
+(\S\ref{sec:projnl}), the dynamical second-order tensor (\S\ref{sec:stt}), the composite event map
+and its moments (\S\ref{sec:composite}), the stellar covariance (\S\ref{sec:star}), the
+nonlinearity index (\S\ref{sec:N}) and the ground/timing mapping (\S\ref{sec:ground}).
+Section~\ref{sec:impl} covers implementation, including the closed-form third derivative of the
+potential; Section~\ref{sec:val} the validation methodology; Sections~\ref{sec:disc}--\ref{sec:conc}
+discuss scope and conclusions. The pipeline builds on the analytical STM introduced with the AAS
+integrator \citep{Bigi2026AAS} in the \textsc{AstDyn} library \citep{Bigi2025AstDyn}.
+
+% =====================================================================
+\section{Theoretical development}
+\label{sec:theory}
+% =====================================================================
+
+\subsection{Observable and plane-of-sky geometry}
+\label{sec:obs}
+Let $\rvec_\oplus(t)$ be the observer position and $\rhovec=\rvec-\rvec_\oplus$, $\rho=\lVert\rhovec\rVert$,
+$\rhohat=\rhovec/\rho$ the topocentric direction to the asteroid. The occulted star has apparent
+direction $\shat(t)$; at the geometric occultation $\rhohat\to\shat$. On $\shat$ we build the tangent
+(East--North) basis
+\begin{equation}
+\ealpha=\frac{\hat{\mathbf z}\times\shat}{\lVert\hat{\mathbf z}\times\shat\rVert},\qquad
+\edelta=\shat\times\ealpha,
+\end{equation}
+with $\hat{\mathbf z}$ the celestial pole. The observable is the tangent-plane offset
+\begin{equation}
+\bm\xi=\begin{pmatrix}\xi_\alpha\\\xi_\delta\end{pmatrix},\quad
+\xi_a=(\rhohat-\shat)\cdot\eu_a,\;\; a\in\{\alpha,\delta\},
+\end{equation}
+which vanishes at the event. Because $\eu_a\perp\shat\approx\rhohat$, the linear response of $\xi_a$
+to the asteroid state is transverse to the line of sight, which we now make explicit.
+
+\subsection{First-order transport and projection}
+\label{sec:first}
+Under the full force model the analytical STM $\Phimat(t,t_0)$ maps
+$\C_{\xvec}(t)=\Phimat\,\C_{\xvec}(t_0)\,\Phimat\Tr$. The map from asteroid position to apparent
+direction, $\rhohat=\rhovec/\rho$ with $\partial\rhovec/\partial\rvec=\I_3$, has Jacobian
+\begin{equation}
+\frac{\partial\rhohat_i}{\partial r_j}=\frac1\rho\bigl(\delta_{ij}-\rhh_i\rhh_j\bigr)
+=\frac1\rho P_{ij},
+\label{eq:dirjac}
+\end{equation}
+with $P=\I_3-\rhohat\rhohat\Tr$ the transverse projector. Projecting onto $\eu_a$ and using
+$\eu_a\perp\rhohat$ gives the $2\times6$ observable Jacobian
+\begin{equation}
+\big[\mathbf A_h\big]_{a\bullet}=\frac{\partial\xi_a}{\partial\xvec}
+=\frac1\rho\begin{pmatrix}\eu_a\Tr & \mathbf 0_{1\times3}\end{pmatrix},
+\label{eq:Ah}
+\end{equation}
+whose velocity block vanishes at fixed epoch. The linear (first-order) observable covariance is
+\begin{equation}
+\C_\xi^{(1)}=\mathbf A\,\C_{\xvec}(t_0)\,\mathbf A\Tr,\qquad
+\mathbf A=\mathbf A_h\,\Phimat(t,t_0),
+\label{eq:C1}
+\end{equation}
+the standard result and the baseline that the remainder of this Section corrects.
+
+\subsection{Projection nonlinearity: the direction-map Hessian}
+\label{sec:projnl}
+The projection is itself nonlinear through the $\rho^{-1}$ normalisation. Differentiating
+\eqref{eq:dirjac} once more,
+\begin{equation}
+\frac{\partial^2\rhh_i}{\partial r_j\partial r_k}
+=\frac{1}{\rho^2}\bigl(3\,\rhh_i\rhh_j\rhh_k-\delta_{ij}\rhh_k-\delta_{ik}\rhh_j-\delta_{jk}\rhh_i\bigr).
+\label{eq:dirhess}
+\end{equation}
+Contracting with $\eu_a$ and using $\eu_a\cdot\rhohat=0$ collapses \eqref{eq:dirhess} to the compact
+projection Hessian on the observable,
+\begin{equation}
+\boxed{\;\big[\mathbf H_h\big]^{a}_{jk}=\frac{\partial^2\xi_a}{\partial r_j\partial r_k}
+=-\frac{1}{\rho^2}\bigl(\eu_{a,j}\,\rhh_k+\eu_{a,k}\,\rhh_j\bigr).\;}
+\label{eq:Hh}
+\end{equation}
+Its magnitude scales as $\rho^{-2}$, so the \emph{projection} contribution to the second order is
+smaller than the linear term \eqref{eq:Ah} by a factor $\sim\!\delta r/\rho$, i.e. by the ratio of
+the positional uncertainty to the geocentric distance. In practice the dominant nonlinearity is
+therefore \emph{dynamical}---generated by the orbital flow, and largest near perihelion or a
+planetary close approach---which is exactly the regime the analytical STM/STT machinery of
+\textsc{AstDyn} is built to resolve.
+
+\subsection{Dynamical second-order transition tensor}
+\label{sec:stt}
+Let $\varphi:\xvec_0\mapsto\xvec(t)$ be the flow of $\dot\xvec=\mathbf f(\xvec)$, with
+$\mathbf f=(\vvec,\,\mathbf a(\rvec))$ and $\mathbf a=-\nabla U$. The first- and second-order
+sensitivities are the STM $\Phimat_{ij}=\partial\varphi_i/\partial x_{0j}$ and the state-transition
+tensor (STT) $\STT_{ijk}=\partial^2\varphi_i/\partial x_{0j}\partial x_{0k}$, obeying the variational
+equations \citep{ParkScheeres2006}
+\begin{align}
+\dot\Phimat_{ia}&=f_{i,p}\,\Phimat_{pa},\label{eq:var1}\\
+\dot\STT_{iab}&=f_{i,p}\,\STT_{pab}+f_{i,pq}\,\Phimat_{pa}\Phimat_{qb},\label{eq:var2}
+\end{align}
+with $\Phimat(t_0)=\I_6$, $\STT(t_0)=\mathbf 0$, $f_{i,p}=\partial f_i/\partial x_p$ (the stability
+matrix $\mathbf A$) and $f_{i,pq}=\partial^2 f_i/\partial x_p\partial x_q$. For the orbital problem
+$f_{i,p}$ is
+\begin{equation}
+\mathbf A=\begin{pmatrix}\mathbf 0&\I_3\\ \mathbf G&\mathbf 0\end{pmatrix},\qquad
+G_{ij}=\frac{\partial a_i}{\partial r_j}=-U_{ij},
+\end{equation}
+where $U_{ij}=\partial^2U/\partial r_i\partial r_j$ is the potential Hessian (the AAS force-gradient
+is $\mathbf G=-U_{ij}$; its spectral radius sets the AAS step). The only non-vanishing entries of
+$f_{i,pq}$ are the accelerations differentiated twice in position,
+\begin{equation}
+f_{(3+i),jk}=\frac{\partial^2 a_i}{\partial r_j\partial r_k}=-\,U_{ijk},\qquad i,j,k\in\{1,2,3\},
+\label{eq:fpq}
+\end{equation}
+so the STT is driven entirely by the \emph{third derivative of the potential} $U_{ijk}$, derived in
+closed form in Section~\ref{sec:d3}. Equations~\eqref{eq:var2}--\eqref{eq:fpq} are integrated
+alongside the state with the same DKD kernel, at analytic cost.
+
+\subsection{Composite event map and its moments}
+\label{sec:composite}
+The observable is $\bm\xi=h(\varphi(\xvec_0))$. Expanding to second order in
+$\delta\xvec_0$,
+\begin{equation}
+\delta\xi_a=A_{aj}\,\delta x_{0j}+\tfrac12\,B_{ajk}\,\delta x_{0j}\delta x_{0k}
++\mathcal O(\delta^3),
+\label{eq:expand}
+\end{equation}
+with $A=\mathbf A_h\Phimat$ from \eqref{eq:C1} and, by the tensorial chain rule (Fa\`a di Bruno),
+\begin{equation}
+\boxed{\;B_{ajk}=\big[\mathbf A_h\big]_{ap}\,\STT_{pjk}
++\big[\mathbf H_h\big]^{a}_{pq}\,\Phimat_{pj}\Phimat_{qk}.\;}
+\label{eq:B}
+\end{equation}
+The first term carries the dynamical curvature ($\STT$, i.e. $U_{ijk}$); the second the projection
+curvature \eqref{eq:Hh}. For a Gaussian initial law $\delta\xvec_0\sim\mathcal N(0,\C_0)$ the leading
+moments of the observable follow from \eqref{eq:expand} using Isserlis' theorem:
+\begin{align}
+\text{bias:}\quad & b_a\equiv\langle\delta\xi_a\rangle=\tfrac12\,B_{ajk}\,[\C_0]_{jk},\label{eq:bias}\\
+\text{covariance:}\quad & [\C_\xi]_{ab}=A_{aj}A_{bk}[\C_0]_{jk}
++\tfrac12 B_{ajk}B_{blm}[\C_0]_{jl}[\C_0]_{km},\label{eq:cov2}\\
+\text{3rd moment:}\quad & \kappa_{abc}=A_{aj}A_{bk}B_{clm}[\C_0]_{jl}[\C_0]_{km}+\text{(cyc.)}.
+\label{eq:kappa}
+\end{align}
+Equation~\eqref{eq:bias} is a genuine correction: the linear prediction of the shadow centreline is
+biased at $\mathcal O(\C_0)$, and \eqref{eq:cov2} inflates the band. The cross-track skewness
+$\gamma_n=\kappa_{nnn}/\sigma_n^3$ from \eqref{eq:kappa} quantifies the asymmetry of the ground band
+that matters for narrow NEO paths. A univariate reduction of \eqref{eq:bias}--\eqref{eq:kappa}
+(scalar observable $y=a\,\delta x+\tfrac12 b\,\delta x^2$) gives $b=\tfrac12 b\sigma^2$,
+$\sigma_y^2=a^2\sigma^2+\tfrac12 b^2\sigma^4$ and $\gamma\simeq 3(b/a)\sigma$, showing that a single
+ratio $|b/a|\,\sigma$ controls bias, band inflation and skewness simultaneously---the quantity we
+promote to an index next.
+
+\subsection{Stellar astrometric covariance (Gaia)}
+\label{sec:star}
+The Gaia~DR3 five-parameter solution
+$\mathbf p=(\alpha^\ast,\delta,\varpi,\mu_{\alpha^\ast},\mu_\delta)\Tr$ with covariance $\C_5$ is
+propagated to the event epoch ($\dtt=t-t_{\mathrm{ref}}$, $t_{\mathrm{ref}}=\mathrm{J}2016.0$) by
+\begin{equation}
+\mathbf J_\star=\begin{pmatrix}1&0&P_{\alpha^\ast}&\dtt&0\\0&1&P_\delta&0&\dtt\end{pmatrix},\qquad
+\C_\star=\mathbf J_\star\,\C_5\,\mathbf J_\star\Tr,
+\label{eq:star}
+\end{equation}
+with $(P_{\alpha^\ast},P_\delta)$ the parallax factors. Explicitly,
+$\sigma^2_{\alpha^\ast}(t)=\sigma^2_{\alpha^\ast,0}+\dtt^2\sigma^2_{\mu_{\alpha^\ast}}
++2\dtt\,\mathrm{Cov}(\alpha^\ast,\mu_{\alpha^\ast})+(\text{parallax})$: the proper-motion term grows
+as $\dtt^2$ and, for $\dtt\sim10$~yr, usually dominates; the $\mathrm{Cov}(\alpha^\ast,\mu)$ term
+(catalogue \texttt{ra\_pmra\_corr}) can suppress or inflate the total and is retained by carrying the
+full $\C_5$. The independent contributions add,
+$\C_\xi^{\mathrm{tot}}=\C_\xi+\C_\star$ (with $\C_\xi$ from \eqref{eq:cov2}).
+
+\subsection{A priori nonlinearity index}
+\label{sec:N}
+Along the cross-track direction $\eu_n$ we define
+\begin{equation}
+\boxed{\;\Nidx_n=\frac{\tfrac12\sqrt{2\,B_{njk}B_{nlm}[\C_0]_{jl}[\C_0]_{km}}}
+{\sqrt{A_{nj}A_{nk}[\C_0]_{jk}}}\;,}
+\label{eq:N}
+\end{equation}
+the ratio of the RMS second-order term to the RMS first-order term on the projected observable. It
+reduces to $|b|\sigma/(\sqrt2\,|a|)$ in the univariate case, so $\gamma_n=\mathcal O(\Nidx_n)$: a
+single, cheaply computable scalar predicts both the band asymmetry and the failure of the Gaussian
+band. Unlike full-state nonlinearity measures, \eqref{eq:N} is evaluated on the $2$D occultation
+observable, where the projection can either amplify or suppress the $6$D nonlinearity, and it costs
+only the STM/STT already in hand. The reliability flag is $\Nidx_n>\Nidx^\star$, with the threshold
+$\Nidx^\star$ calibrated empirically in Section~\ref{sec:val}.
+
+\subsection{Ground band and timing}
+\label{sec:ground}
+Rotating $\C_\xi^{\mathrm{tot}}$ into the cross/along-track basis aligned with the shadow velocity
+$\mathbf v_{\mathrm{sh}}$ gives $\sigma_n,\sigma_t$; the cross-track ground half-width and the
+central-time uncertainty are
+\begin{equation}
+\sigma_\perp^{\mathrm{ground}}=\eta\,\rho\,\sigma_n,\qquad
+\sigma_{t_c}=\frac{\rho\,\sigma_t}{\lVert\mathbf v_{\mathrm{sh}}\rVert},
+\label{eq:groundeq}
+\end{equation}
+where $\eta=\mathcal O(1)$ is the shadow-to-ground projection factor for the event geometry
+(Appendix~\ref{app:proj}). The predicted centreline is shifted by the bias \eqref{eq:bias} and the
+band carries the skewness \eqref{eq:kappa}.
+
+% =====================================================================
+\section{Implementation}
+\label{sec:impl}
+% =====================================================================
+\textsc{scope} is an application layer over \textsc{AstDyn}: it reuses the analytical STM, extends
+it to the STT via \eqref{eq:var2}, and adds the projection, the second-order assembly \eqref{eq:B},
+the index \eqref{eq:N}, and the validation harness. Per event the cost is one full-force STM/STT
+propagation $t_0\!\to\!t$ plus $\mathcal O(1)$ matrix operations.
+
+\subsection{Analytical third derivative of the potential}
+\label{sec:d3}
+For the Keplerian term $U=-\mu/r$ the third derivative is closed-form and fully symmetric:
+\begin{equation}
+\boxed{\;U_{ijk}=\frac{3\mu}{r^4}\Big[5\,\rhh_i\rhh_j\rhh_k
+-\bigl(\delta_{ij}\rhh_k+\delta_{ik}\rhh_j+\delta_{jk}\rhh_i\bigr)\Big],\;}
+\label{eq:d3kep}
+\end{equation}
+where here $\hat r_i=r_i/r$. It scales as $r^{-4}$, is trace-free
+($\sum_i U_{iik}=0$), and requires no finite differencing, preserving the negligible-overhead
+property that motivates the analytical approach. The $N$-body contribution is a sum of shifted
+copies of \eqref{eq:d3kep} centred on each perturber, and the $J_2$ term is likewise analytic;
+both are given in Appendix~\ref{app:d3}. Equation~\eqref{eq:d3kep} closes the only structural
+prerequisite of the second-order map and confirms that the STT inherits the same analytic-cost
+profile as the STM.
+
+\subsection{Algorithm and cost}
+The per-event computation is summarised below. The STT adds the $6\!\times\!6\!\times\!6$ tensor
+(126 independent components by symmetry) to the integrated variables; for the two-body diagnostics
+this is a small constant-factor overhead on the STM, and it is analytic rather than sampled.
+
+\begin{figure}[t]\centering\fbox{\begin{minipage}{0.92\linewidth}\footnotesize
+\textbf{Algorithm 1 — \textsc{scope} per-event}\\[2pt]
+1. $\Phimat,\STT\leftarrow$ integrate \eqref{eq:var1}--\eqref{eq:var2}, full force model, using
+   $U_{ij}$ and $U_{ijk}$\\
+2. $\C_{\xvec}(t)\leftarrow\Phimat\,\C_{\xvec}(t_0)\,\Phimat\Tr$\\
+3. propagate $\shat$; build $\ealpha,\edelta$; form $\mathbf A_h$ \eqref{eq:Ah}, $\mathbf H_h$ \eqref{eq:Hh}\\
+4. $A\leftarrow\mathbf A_h\Phimat$;\ \ $B\leftarrow$ Eq.~\eqref{eq:B}\\
+5. bias \eqref{eq:bias}, $\C_\xi$ \eqref{eq:cov2}, skewness \eqref{eq:kappa}\\
+6. $\C_\star\leftarrow\mathbf J_\star\C_5\mathbf J_\star\Tr$;\ \ $\C_\xi^{\mathrm{tot}}\leftarrow\C_\xi+\C_\star$\\
+7. rotate to cross/along; export $\sigma_\perp^{\mathrm{ground}},\sigma_{t_c}$ \eqref{eq:groundeq}\\
+8. $\Nidx_n\leftarrow$ Eq.~\eqref{eq:N}; flag if $\Nidx_n>\Nidx^\star$
+\end{minipage}}\label{alg:scope}\end{figure}
+
+\subsection{Input covariance provenance}
+We report $\C_{\xvec}(t_0)$ both as published (JPL/MPC) and as recomputed by \textsc{AstDyn} from
+MPC$+$Gaia\,DR3 astrometry under a stated weighting/debiasing scheme \citep{Veres2017}, keeping the
+transport validation (internal) separate from the source calibration (external). Because formal
+covariances are frequently optimistic, this dual reporting isolates whether a coverage miss is a
+transport error or an input-covariance error.
+
+% =====================================================================
+\section{Validation}
+\label{sec:val}
+% =====================================================================
+The validation is split into an internal consistency test and an external, falsifiable one.
+
+\subsection{Transport validation (internal)}
+Sampling $N=10^3$--$10^4$ initial states from $\C_{\xvec}(t_0)$ and propagating each nonlinearly to
+$t$, we compare the projected Monte~Carlo cloud with (a) the linear ellipse \eqref{eq:C1} and (b)
+the second-order prediction \eqref{eq:bias}--\eqref{eq:cov2}, using Mahalanobis $\chi^2$ and
+multivariate normality tests (Mardia; Henze--Zirkler). The central internal result is whether
+$\Nidx_n$ tracks the measured onset of non-Gaussianity and whether the bias/skew correction reduces
+the discrepancy with Monte~Carlo. Expected outcome: \TBD.
+
+\subsection{Chord calibration (external, falsifiable)}
+For an archival ensemble (ITALOccult, Euraster, IOTA) we reconstruct the covariance available
+\emph{at prediction time} (no hindsight leakage), predict the cross-track band, and test whether the
+observed chord midpoint falls within $1\sigma/2\sigma$. The aggregate reliability diagram (empirical
+vs nominal coverage) is the central result; stratifying by $\Nidx_n$ tests whether coverage degrades
+where the index predicts. Only GPS/NTP-timed chords are admitted. Expected outcome: \TBD.
+
+\subsection{Regime map}
+Sweeping arc length, recency of the last close approach and eccentricity locates the boundary where
+the linear band's coverage fails, defining the operational envelope of \textsc{scope} and motivating
+the companion higher-order treatment (Paper~II).
+
+% =====================================================================
+\section{Discussion}
+\label{sec:disc}
+% =====================================================================
+\textsc{scope} occupies a niche the spacecraft-astrodynamics literature cannot reach: a
+covariance-realism criterion validated against the physical outcome of an event rather than against
+Monte~Carlo alone. Its scope is bounded to second-order moments (bias, covariance, skewness) and a
+reliability flag; full non-Gaussian reconstruction for the flagged short-arc NEO regime is deferred
+to Paper~II. Known limitations: the $\mathcal O(1)$ ground-projection factor $\eta$ per geometry; the
+dependence on input-covariance realism, handled by dual reporting; and the assumption that
+catalogue systematics in the asteroid and stellar astrometry are uncorrelated, to be revisited when
+a common Gaia-referenced reduction is used for both.
+
+% =====================================================================
+\section{Conclusions}
+\label{sec:conc}
+% =====================================================================
+We have set out \textsc{scope}, an analytical event-map formulation of covariance realism for
+occultation prediction, contributing (i) a composite second-order occultation map with a closed-form
+potential third-derivative driver, (ii) an a priori nonlinearity index, and (iii) the first
+chord-validated calibration of the predicted band. \emph{[Numerical results and figures to be
+inserted after the campaign.]}
+
+% ---------------------------------------------------------------------
+\section*{Acknowledgements}
+This research makes use of the NASA/JPL Horizons service, of data from the ESA \textit{Gaia} mission
+processed by the Gaia DPAC, and of chord timings contributed by the ITALOccult network.
+
+\section*{Data Availability}
+Source code, scripts and the data underlying the figures will be released with the accepted
+manuscript; \textsc{AstDyn} is available at \url{https://github.com/ITALOccult/AstDyn}.
+
+% ---------------------------------------------------------------------
+\appendix
+\section{Direction map and ground projection}
+\label{app:proj}
+Equations~\eqref{eq:dirjac}--\eqref{eq:Hh} give the Jacobian and Hessian of the projection on the
+observable. \emph{[To finalise: the shadow-to-ground factor $\eta$ from the observer geometry
+(line-of-sight vs local vertical vs $\mathbf v_{\mathrm{sh}}$).]}
+
+\section{Second-order variational equations; $J_2$ and $N$-body}
+\label{app:d3}
+The STT integrator \eqref{eq:var2} uses $U_{ijk}$. For the $N$-body perturbation from body $k$ at
+$\rvec_k$ with $\mathbf u_k=\rvec-\rvec_k$, $u_k=|\mathbf u_k|$, the contribution is
+\eqref{eq:d3kep} with $(\mu,\rho,\rhohat)\to(\mu_k,u_k,\hat{\mathbf u}_k)$. \emph{[To finalise:
+closed form of $U_{ijk}^{J_2}$ from the $J_2$ potential, and the implementation of
+\eqref{eq:var2} within the DKD sub-steps.]}
+
+% ---------------------------------------------------------------------
+
+\bibliographystyle{rasti}
+\bibliography{scope}
+
+\label{lastpage}
+\end{document}

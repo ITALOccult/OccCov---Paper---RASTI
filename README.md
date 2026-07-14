@@ -53,6 +53,7 @@ OccCov---Paper---RASTI/
 ├── LICENSE
 ├── docs/
 │   └── piano_A.pdf            # full mathematical derivation (projection module)
+├── paper/                     # RASTI manuscript (scope_final.tex, scope.bib, rasti.cls/bst)
 ├── scope/                     # the SCOPE Python package (thin wrapper over AstDyn)
 │   ├── transport.py           # STM covariance transport
 │   ├── projection.py          # plane-of-sky + cross/along-track decomposition
